@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RIDE-X | Admin-Driver-Customer Ecosystem</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    
+    <style>
+        body { background: #0f172a; color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .glass { background: rgba(255,255,255,0.05); backdrop-filter: blur(10px); border: 1px solid rgba(251,191,36,0.2); border-radius: 15px; }
+        .gold-grad { background: linear-gradient(45deg, #d97706, #fbbf24); color: black; font-weight: 900; }
+        .hidden { display: none; }
+        .searching-anim { width: 80px; height: 80px; border: 5px solid #fbbf24; border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite; margin: 20px auto; }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+
+<div id="app" class="max-w-md mx-auto min-h-screen p-4 pb-10">
+    
+    <header class="flex justify-between items-center py-4">
+        <h1 class="text-3xl font-black text-amber-500 italic">RIDE-X</h1>
+        <button id="logout-btn" class="hidden text-xs opacity-50" onclick="logout()">Logout <i class="fa-solid fa-right-from-bracket"></i></button>
+    </header>
+
+    <div id="role-view" class="space-y-6 pt-10">
+        <div class="glass p-8 text-center space-y-6">
+            <h2 class="text-xl">আপনার অ্যাকাউন্ট বেছে নিন</h2>
+            <button onclick="showLogin('customer')" class="w-full gold-grad py-4 rounded-xl">যাত্রী (Customer)</button>
+            <button onclick="showLogin('driver')" class="w-full border-2 border-amber-500 py-4 rounded-xl">চালক (Driver)</button>
+            <button onclick="showLogin('admin')" class="text-xs opacity-30 mt-4 block mx-auto">Admin Login</button>
+        </div>
+    </div>
+
+    <div id="auth-view" class="hidden glass p-6 space-y-4">
+        <h3 id="auth-title" class="text-xl font-bold text-amber-500"></h3>
+        <input id="auth-name" type="text" placeholder="পুরো নাম" class="w-full p-4 bg-slate-800 rounded-xl outline-none border border-slate-700">
+        <input id="auth-phone" type="tel" placeholder="মোবাইল নম্বর" class="w-full p-4 bg-slate-800 rounded-xl outline-none border border-slate-700">
+        <div id="driver-extra" class="hidden space-y-4">
+            <select id="auth-cat" class="w-full p-4 bg-slate-800 rounded-xl border border-slate-700">
+                <option value="Bike">Bike (৳৮/কিমি)</option>
+                <option value="Toto">Toto (৳১০/কিমি)</option>
+                <option value="Auto">Auto (৳১৫/কিমি)</option>
+                <option value="Car">Car (৳২০/কিমি)</option>
+                <option value="Ambulance">Ambulance (৳২৫/কিমি)</option>
+            </select>
+        </div>
+        <button id="auth-submit" class="w-full gold-grad py-4 rounded-xl">লগইন করুন</button>
+    </div>
+
+    <div id="customer-home" class="hidden space-y-6">
+        <div class="glass p-4 space-y-3">
+            <input type="text" id="p-up" placeholder="কোথা থেকে উঠবেন?" class="w-full bg-transparent border-b border-slate-700 p-2 outline-none">
+            <input type="text" id="d-off" placeholder="কোথায় যাবেন?" class="w-full bg-transparent border-b border-slate-700 p-2 outline-none">
+        </div>
+        <div id="car-list" class="grid gap-2">
+            </div>
+        <button onclick="requestRide()" id="book-btn" class="w-full gold-grad py-4 rounded-xl hidden">কনফার্ম বুকিং</button>
+    </div>
+
+    <div id="status-view" class="hidden text-center py-10 glass">
+        <div id="searching-loader">
+            <div class="searching-anim"></div>
+            <h2 class="text-xl font-bold">ড্রাইভার খোঁজা হচ্ছে...</h2>
+        </div>
+        <div id="ride-info" class="hidden space-y-4 p-4">
+            <h2 class="text-2xl text-green-500 font-bold italic">ড্রাইভার আসছে!</h2>
+            <div id="driver-card" class="bg-slate-800 p-4 rounded-xl"></div>
+        </div>
+        <div id="fare-popup" class="hidden p-6 bg-amber-500 text-black rounded-xl m-4">
+            <h1 class="text-sm font-bold uppercase">টোটাল ভাড়া</h1>
+            <h2 id="final-amount" class="text-5xl font-black">৳০</h2>
+            <p class="mt-2 font-bold">ড্রাইভারকে নগদে টাকা দিন</p>
+            <button onclick="location.reload()" class="mt-4 bg-black text-white px-6 py-2 rounded-full">সম্পন্ন</button>
+        </div>
+    </div>
+
+    <div id="driver-view" class="hidden space-y-6">
+        <div id="lock-screen" class="hidden glass p-8 text-center border-red-500">
+            <i class="fa-solid fa-lock text-5xl text-red-500 mb-4"></i>
+            <h2 class="text-xl font-bold">আপনার আইডি লক!</h2>
+            <p class="text-sm opacity-70 my-4">সচল করতে ৫০ টাকা পেমেন্ট করুন। <br><b>UPI ID: Mybusinessshop12345@okaxis</b></p>
+            <button onclick="alert('অনুরোধ পাঠানো হয়েছে')" class="w-full py-3 bg-red-600 rounded-lg">পেমেন্ট করেছি (অনুরোধ পাঠান)</button>
+        </div>
+        <div id="driver-active-screen" class="hidden space-y-4">
+            <div class="bg-green-600 p-3 rounded-lg text-center font-bold">অনলাইন (রাইডের জন্য অপেক্ষা করুন)</div>
+            <div id="incoming-request" class="hidden glass p-6 border-l-8 border-amber-500 animate-pulse">
+                <h3 class="font-bold text-amber-500">নতুন রাইড!</h3>
+                <p id="req-details" class="text-sm"></p>
+                <button id="accept-btn" class="w-full gold-grad py-3 mt-4">Accept Ride</button>
+            </div>
+            <div id="trip-input" class="hidden glass p-6">
+                <input type="number" id="km-done" placeholder="কত কিমি হলো?" class="w-full p-4 bg-slate-800 rounded-lg outline-none">
+                <button onclick="completeTrip()" class="w-full bg-green-600 py-3 mt-4 font-bold">ট্রিপ শেষ করুন</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="admin-view" class="hidden space-y-6">
+        <h2 class="text-xl font-bold border-b border-amber-500 pb-2">অ্যাডমিন প্যানেল</h2>
+        <div id="driver-requests" class="space-y-3">
+            <h3 class="text-sm opacity-50 uppercase tracking-widest">ড্রাইভার ম্যানেজমেন্ট</h3>
+            </div>
+    </div>
+
+</div>
+
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyCdgkIjVju1HfuP4w9acVsjvASUqmM_ZPo",
+  authDomain: "cab-share-app-d9183.firebaseapp.com",
+  projectId: "cab-share-app-d9183",
+  storageBucket: "cab-share-app-d9183.firebasestorage.app",
+  messagingSenderId: "565196219001",
+  appId: "1:565196219001:web:a7d10421616313417f2aa8",
+  measurementId: "G-FWY2K363TD"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+const ringtone = new Audio('https://assets.mixkit.co/active_storage/sfx/2358/2358-preview.mp3');
+
+let currentUser = null;
+let selectedVehicle = null;
+let currentRideId = null;
+
+// NAVIGATION
+function showView(id) {
+    document.querySelectorAll('#app > div').forEach(div => div.classList.add('hidden'));
+    document.getElementById(id).classList.remove('hidden');
+}
+
+function showLogin(role) {
+    showView('auth-view');
+    document.getElementById('auth-title').innerText = role.toUpperCase() + " LOGIN";
+    document.getElementById('driver-extra').style.display = (role === 'driver') ? 'block' : 'none';
+    
+    document.getElementById('auth-submit').onclick = () => {
+        const name = document.getElementById('auth-name').value;
+        const phone = document.getElementById('auth-phone').value;
+        if(role === 'admin') {
+            if(name === 'jayantakirtania410@gmail.com' && phone === '787648255') loadAdmin();
+            else alert("ভুল তথ্য!");
+            return;
+        }
+        login(role, name, phone);
+    };
+}
+
+// LOGIN & REGISTRATION
+function login(role, name, phone) {
+    currentUser = { name, phone, role };
+    localStorage.setItem('ride_user', JSON.stringify(currentUser));
+    document.getElementById('logout-btn').classList.remove('hidden');
+
+    if(role === 'customer') {
+        loadCustomer();
+    } else {
+        const cat = document.getElementById('auth-cat').value;
+        db.ref('drivers/' + phone).once('value', s => {
+            if(!s.exists()) db.ref('drivers/' + phone).set({ name, phone, cat, status: 'pending', expiry: 0 });
+            loadDriver(phone);
+        });
+    }
+}
+
+// CUSTOMER FLOW
+function loadCustomer() {
+    showView('customer-home');
+    const cars = [
+        {id:'Bike', n:'বাইক', r:8, i:'motorcycle'},
+        {id:'Toto', n:'টোটো', r:10, i:'tricycle'},
+        {id:'Auto', n:'অটো', r:15, i:'taxi'},
+        {id:'Car', n:'কার', r:20, i:'car'},
+        {id:'Ambulance', n:'অ্যাম্বুলেন্স', r:25, i:'truck-medical'}
+    ];
+    let html = '';
+    cars.forEach(c => {
+        html += `<button onclick="setVehicle('${c.id}', ${c.r})" class="glass p-4 flex justify-between items-center active:scale-95">
+            <span><i class="fa-solid fa-${c.i} text-amber-500 mr-2"></i> ${c.n}</span>
+            <b class="text-sm">৳${c.r}/কিমি</b>
+        </button>`;
+    });
+    document.getElementById('car-list').innerHTML = html;
+}
+
+function setVehicle(id, rate) {
+    selectedVehicle = { id, rate };
+    document.getElementById('book-btn').classList.remove('hidden');
+    alert(id + " সিলেক্ট করা হয়েছে।");
+}
+
+function requestRide() {
+    const p = document.getElementById('p-up').value;
+    const d = document.getElementById('d-off').value;
+    if(!p || !d) return alert("ঠিকানা দিন");
+    
+    currentRideId = "R" + Date.now();
+    db.ref('rides/' + currentRideId).set({
+        customer: currentUser.name,
+        phone: currentUser.phone,
+        pickup: p,
+        drop: d,
+        vehicle: selectedVehicle.id,
+        rate: selectedVehicle.rate,
+        status: 'searching'
+    });
+    
+    showView('status-view');
+    listenToRideStatus(currentRideId);
+}
+
+// DRIVER FLOW
+function loadDriver(phone) {
+    showView('driver-view');
+    db.ref('drivers/' + phone).on('value', s => {
+        const d = s.val();
+        const now = Date.now();
+        if(d.status === 'active' && d.expiry > now) {
+            document.getElementById('lock-screen').classList.add('hidden');
+            document.getElementById('driver-active-screen').classList.remove('hidden');
+            listenForNewRides(d.cat);
+        } else {
+            document.getElementById('lock-screen').classList.remove('hidden');
+            document.getElementById('driver-active-screen').classList.add('hidden');
+        }
+    });
+}
+
+function listenForNewRides(cat) {
+    db.ref('rides').on('value', s => {
+        s.forEach(child => {
+            const r = child.val();
+            if(r.status === 'searching' && r.vehicle === cat) {
+                ringtone.play();
+                document.getElementById('incoming-request').classList.remove('hidden');
+                document.getElementById('req-details').innerText = `${r.pickup} থেকে ${r.drop}`;
+                document.getElementById('accept-btn').onclick = () => {
+                    ringtone.pause();
+                    currentRideId = child.key;
+                    db.ref('rides/' + currentRideId).update({ status: 'accepted', driverPhone: currentUser.phone, driverName: currentUser.name });
+                    document.getElementById('incoming-request').classList.add('hidden');
+                    document.getElementById('trip-input').classList.remove('hidden');
+                };
+            }
+        });
+    });
+}
+
+function completeTrip() {
+    const km = document.getElementById('km-done').value;
+    db.ref('rides/' + currentRideId).once('value', s => {
+        const r = s.val();
+        const total = km * r.rate;
+        db.ref('rides/' + currentRideId).update({ status: 'completed', fare: total });
+        alert("ট্রিপ শেষ! মোট ভাড়া: ৳" + total);
+        location.reload();
+    });
+}
+
+// RIDE STATUS (FOR CUSTOMER)
+function listenToRideStatus(id) {
+    db.ref('rides/' + id).on('value', s => {
+        const r = s.val();
+        if(r.status === 'accepted') {
+            document.getElementById('searching-loader').classList.add('hidden');
+            document.getElementById('ride-info').classList.remove('hidden');
+            document.getElementById('driver-card').innerHTML = `<p><b>${r.driverName}</b> আপনার রাইড গ্রহণ করেছে।</p><p class="text-amber-500 font-bold">${r.driverPhone}</p>`;
+        }
+        if(r.status === 'completed') {
+            document.getElementById('ride-info').classList.add('hidden');
+            document.getElementById('fare-popup').classList.remove('hidden');
+            document.getElementById('final-amount').innerText = "৳" + r.fare;
+        }
+    });
+}
+
+// ADMIN FLOW
+function loadAdmin() {
+    showView('admin-view');
+    db.ref('drivers').on('value', s => {
+        let html = '';
+        s.forEach(child => {
+            const d = child.val();
+            const statusColor = d.status === 'active' ? 'text-green-500' : 'text-red-500';
+            html += `<div class="glass p-4 flex justify-between items-center">
+                <div><p class="font-bold">${d.name}</p><p class="text-xs ${statusColor}">${d.status} | ${d.cat}</p></div>
+                <button onclick="activate('${d.phone}')" class="bg-blue-600 px-3 py-1 rounded text-xs">7 Days Active</button>
+            </div>`;
+        });
+        document.getElementById('driver-requests').innerHTML = html;
+    });
+}
+
+function activate(phone) {
+    const expiry = Date.now() + (7 * 24 * 60 * 60 * 1000);
+    db.ref('drivers/' + phone).update({ status: 'active', expiry: expiry });
+    alert("ড্রাইভার অ্যাক্টিভেট হয়েছে!");
+}
+
+function logout() { localStorage.clear(); location.reload(); }
+</script>
+</body>
+</html>
